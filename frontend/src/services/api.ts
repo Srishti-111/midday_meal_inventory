@@ -1,7 +1,10 @@
 import axios from "axios";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://172.18.32.94:8000";
+import { API_BASE_URL } from "../config/api";
+import type { InventoryItem } from "../types/inventory";
+import type { InventoryTransaction } from "../types/transaction";
+import { parseInventoryResponse } from "../utils/inventory";
+import { parseTransactionsResponse } from "../utils/transactions";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -12,42 +15,25 @@ const api = axios.create({
 });
 
 export const inventoryApi = {
-  getAll: () => api.get("/api/inventory"),
-
-  create: (data: {
-    ingredient: string;
-    current_stock: number;
-    minimum_stock: number;
-    unit: string;
-  }) => api.post("/api/inventory", data),
-
-  update: (
-    id: number,
-    data: {
-      ingredient?: string;
-      current_stock?: number;
-      minimum_stock?: number;
-      unit?: string;
-    }
-  ) => api.put(`/api/inventory/${id}`, data),
-
-  remove: (id: number) => api.delete(`/api/inventory/${id}`),
-
-  getLowStock: () => api.get("/api/inventory/low-stock"),
+  /** GET /api/inventory - validated, read-only list of inventory records */
+  getAll: async (): Promise<InventoryItem[]> => {
+    const response = await api.get("/api/inventory");
+    return parseInventoryResponse(response.data);
+  },
+  // No update/create/delete here on purpose: stock changes only through
+  // load-cell transactions (ESP32) or the separate admin-only correction flow.
 };
 
-export const dashboardApi = {
-  getSummary: () => api.get("/api/dashboard/summary"),
-};
-
-export const sensorsApi = {
-  getReadings: () => api.get("/api/sensors/readings"),
-
-  createReading: (data: {
-    device_id: string;
-    ingredient: string;
-    weight: number;
-  }) => api.post("/api/sensors/readings", data),
+export const transactionsApi = {
+  /**
+   * GET /api/inventory/transactions - history of load-cell transactions.
+   * NOTE: path assumed to mirror the POST endpoint; confirm with backend.
+   * The frontend never POSTs transactions (no manual quantity entry).
+   */
+  getAll: async (): Promise<InventoryTransaction[]> => {
+    const response = await api.get("/api/inventory/transactions");
+    return parseTransactionsResponse(response.data);
+  },
 };
 
 export const mlApi = {

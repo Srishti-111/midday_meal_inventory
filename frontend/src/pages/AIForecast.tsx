@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Brain,
   Calculator,
@@ -10,7 +10,9 @@ import {
 import PageHeader from "../components/PageHeader";
 import StatusBadge from "../components/StatusBadge";
 
-import { mlApi } from "../services/api";
+import { getIngredientLabel, INGREDIENTS } from "../config/ingredients";
+import { inventoryApi, mlApi } from "../services/api";
+import type { InventoryItem } from "../types/inventory";
 import type {
   MLPredictionRequest,
   MLPredictionResponse,
@@ -19,17 +21,44 @@ import { formatNumber, formatStock } from "../utils/formatters";
 
 const AIForecast = () => {
   const [formData, setFormData] = useState<MLPredictionRequest>({
-    ingredient: "Rice",
-    students_present: 500,
-    meals_served: 480,
-    previous_day_consumption: 40,
-    rolling_7_day_consumption: 38,
+    ingredient: INGREDIENTS[1].name,
+    students_present: 0,
+    meals_served: 0,
+    previous_day_consumption: 0,
+    rolling_7_day_consumption: 0,
     day_of_week_num: new Date().getDay() || 7,
     month_num: new Date().getMonth() + 1,
     holiday: 0,
-    current_stock: 82,
-    received_quantity: 20,
+    current_stock: 0, // replaced by the backend stock
+    received_quantity: 0,
   });
+
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+
+  // Current stock always comes from the backend, never a hardcoded value.
+  useEffect(() => {
+    inventoryApi
+      .getAll()
+      .then(setInventory)
+      .catch((err) => console.error("Inventory API error:", err));
+  }, []);
+
+  const selectedIngredient = INGREDIENTS.find(
+    (ingredient) => ingredient.name === formData.ingredient
+  );
+
+  useEffect(() => {
+    const record = inventory.find(
+      (item) => item.ingredient_code === selectedIngredient?.code
+    );
+
+    if (record) {
+      setFormData((previous) => ({
+        ...previous,
+        current_stock: record.current_stock,
+      }));
+    }
+  }, [inventory, selectedIngredient?.code]);
 
   const [prediction, setPrediction] =
     useState<MLPredictionResponse | null>(null);
@@ -96,6 +125,54 @@ const AIForecast = () => {
     }
   };
 
+  // Optional ML fields: shown only when the backend actually returns them.
+  const pickField = (keys: string[]): unknown => {
+    if (!prediction) {
+      return undefined;
+    }
+
+    for (const source of [prediction, prediction.data ?? {}]) {
+      const record = source as Record<string, unknown>;
+
+      for (const key of keys) {
+        if (record[key] !== undefined && record[key] !== null) {
+          return record[key];
+        }
+      }
+    }
+
+    return undefined;
+  };
+
+  const anomalyRaw = pickField([
+    "anomaly_status",
+    "is_anomaly",
+    "anomaly_detected",
+    "anomaly",
+  ]);
+
+  const anomalyLabel =
+    typeof anomalyRaw === "boolean"
+      ? anomalyRaw
+        ? "Anomaly detected"
+        : "Normal"
+      : typeof anomalyRaw === "string"
+      ? anomalyRaw
+      : null;
+
+  const anomalyIsAlert =
+    anomalyRaw === true ||
+    (typeof anomalyRaw === "string" &&
+      /anomal|abnormal|alert/i.test(anomalyRaw) &&
+      !/no |not |normal/i.test(anomalyRaw));
+
+  const purchaseRaw = pickField([
+    "recommended_purchase_quantity",
+    "recommended_order_quantity",
+    "reorder_quantity",
+    "recommended_quantity",
+  ]);
+
   const predictionValue = prediction
     ? getPredictionValue(prediction)
     : null;
@@ -147,8 +224,7 @@ const AIForecast = () => {
                 Ingredient
               </label>
 
-              <input
-                type="text"
+              <select
                 value={formData.ingredient}
                 onChange={(event) =>
                   setFormData({
@@ -157,8 +233,14 @@ const AIForecast = () => {
                   })
                 }
                 required
-                className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100"
-              />
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100"
+              >
+                {INGREDIENTS.map((ingredient) => (
+                  <option key={ingredient.code} value={ingredient.name}>
+                    {getIngredientLabel(ingredient.code)}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Students */}
@@ -449,6 +531,33 @@ const AIForecast = () => {
                 </div>
               </div>
 
+              {anomalyLabel !== null && (
+                <div className="rounded-xl border border-gray-100 p-4">
+                  <p className="text-sm font-semibold text-gray-800">
+                    Anomaly Status
+                  </p>
+
+                  <div className="mt-2">
+                    <StatusBadge
+                      status={anomalyIsAlert ? "critical" : "healthy"}
+                      label={anomalyLabel}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {typeof purchaseRaw === "number" && (
+                <div className="rounded-xl border border-gray-100 p-4">
+                  <p className="text-sm font-semibold text-gray-800">
+                    Recommended Purchase Quantity
+                  </p>
+
+                  <p className="mt-2 text-xl font-bold text-green-800">
+                    {formatStock(purchaseRaw)}
+                  </p>
+                </div>
+              )}
+
               <div className="rounded-xl border border-gray-100 p-4">
                 <div className="flex items-start gap-3">
                   <Lightbulb
@@ -485,7 +594,9 @@ const AIForecast = () => {
                 </p>
 
                 <p className="mt-1 text-xs text-gray-500">
-                  {formData.ingredient}
+                  {selectedIngredient
+                    ? getIngredientLabel(selectedIngredient.code)
+                    : ""}
                 </p>
               </div>
             </div>

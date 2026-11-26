@@ -50,7 +50,6 @@ export const STOCK_STATUS = {
 export const TRANSACTION_TYPES = {
   IN: "IN",
   OUT: "OUT",
-  ADJUSTMENT: "ADJUSTMENT",
 } as const;
 
 export const REFRESH_INTERVAL = 30000;
