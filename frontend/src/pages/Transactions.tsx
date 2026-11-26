@@ -202,7 +202,7 @@ const Transactions = () => {
       {filtered.length > 0 ? (
         <div className="overflow-hidden rounded-2xl border border-green-100 bg-white shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1200px] text-left">
+            <table className="w-full min-w-[1350px] text-left">
               <thead className="bg-green-50">
                 <tr>
                   {[
@@ -214,6 +214,7 @@ const Transactions = () => {
                     "Previous Stock",
                     "Updated Stock",
                     "Device ID",
+                    "Transaction ID",
                     "Status",
                   ].map((heading) => (
                     <th
@@ -273,6 +274,13 @@ const Transactions = () => {
 
                     <td className="px-5 py-4 text-sm text-gray-600">
                       {tx.device_id}
+                    </td>
+
+                    <td
+                      className="px-5 py-4 font-mono text-xs text-gray-500"
+                      title={tx.transaction_id}
+                    >
+                      {tx.transaction_id.slice(0, 8)}…
                     </td>
 
                     <td className="px-5 py-4">
